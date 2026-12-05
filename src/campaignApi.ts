@@ -13,7 +13,7 @@ export function campaignClient() {
   return client ??= createClient<CampaignDatabase>(url, key);
 }
 
-export async function saveBrowserSheet(character: Character) {
+export async function saveBrowserSheet(character: Character, slot: number) {
   const db = browserClient ??= createClient<CampaignDatabase>(url, key, {
     auth: { storageKey: 'cortex-browser-session', detectSessionInUrl: false },
   });
@@ -24,7 +24,9 @@ export async function saveBrowserSheet(character: Character) {
     const result = await db.auth.signInAnonymously();
     if (result.error) throw result.error;
   }
-  const { error: saveError } = await db.rpc('save_browser_character', { p_document: character });
+  const { error: saveError } = slot === 1
+    ? await db.rpc('save_browser_character', { p_document: character })
+    : await db.rpc('save_browser_character_slot', { p_slot: slot, p_document: character });
   if (saveError) throw saveError;
 }
 
@@ -62,6 +64,7 @@ type CampaignDatabase = {
     Views: Record<never, never>;
     Functions: {
       save_browser_character: { Args: { p_document: Character }; Returns: undefined };
+      save_browser_character_slot: { Args: { p_slot: number; p_document: Character }; Returns: undefined };
     };
   };
 };

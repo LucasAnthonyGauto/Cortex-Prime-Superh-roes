@@ -2,14 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CompetencyList, EditableIdentity, EditButton, ImportExport, Panel, Portrait, PowerList, ResourceBar, ValuesPanel, DieSelect } from './components';
 import { calculateResourceMaxima, Character, createEmptyCharacter, hasCharacterContent, reconcileResources, STAT_GROUPS, STAT_LABELS, StatKey, validateCharacter } from './model';
 
-import { readCharacter } from './storage';
+import { createCharacterSlot, readActiveSlot, readCharacter, setActiveSlot } from './storage';
 import { hasPendingBrowserDraft, saveBrowserDraft, syncPendingBrowserDraft } from './browserSync';
 import { NotesPanel } from './NotesPanel';
 import { Campaign } from './Campaign';
+import { CharacterMenu } from './CharacterMenu';
 
-function loadCharacter(): { character: Character; warning: string | null } {
+function loadCharacter(slot: number): { character: Character; warning: string | null } {
   try {
-    return { character: readCharacter(localStorage), warning: null };
+    return { character: readCharacter(localStorage, slot), warning: null };
   } catch {
     return { character: createEmptyCharacter(), warning: 'No se pudo restaurar la ficha guardada. Se abrió una ficha nueva sin sobrescribir el dato anterior.' };
   }
@@ -20,7 +21,17 @@ export function App() {
   if (adminPage) return <Campaign onExit={() => window.location.assign(window.location.pathname)} renderSheet={(sheet) =>
     <CharacterSheet key={sheet.id} online={sheet} />
   } />;
-  return <CharacterSheet />;
+  return <PlayerSheet />;
+}
+
+function PlayerSheet() {
+  const [selection, setSelection] = useState(() => {
+    try { return { slot: readActiveSlot(localStorage), editing: false }; } catch { return { slot: 1, editing: false }; }
+  });
+  return <CharacterSheet key={selection.slot} slot={selection.slot} initialEditing={selection.editing} onSelectSlot={(next, editing) => {
+    setActiveSlot(localStorage, next);
+    setSelection({ slot: next, editing });
+  }} />;
 }
 
 export type OnlineEditor = {
@@ -31,12 +42,17 @@ export type OnlineEditor = {
   onBack: () => void;
 };
 
-function CharacterSheet({ online }: { online?: OnlineEditor }) {
-  const [initial] = useState(() => online ? { character: online.character, warning: null } : loadCharacter());
+function CharacterSheet({ online, slot = 1, initialEditing = false, onSelectSlot }: {
+  online?: OnlineEditor;
+  slot?: number;
+  initialEditing?: boolean;
+  onSelectSlot?: (slot: number, editing: boolean) => void;
+}) {
+  const [initial] = useState(() => online ? { character: online.character, warning: null } : loadCharacter(slot));
   const [character, setCharacter] = useState(initial.character);
   const [savedCharacter, setSavedCharacter] = useState(initial.character);
   const savingOnline = useRef(false);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(initialEditing);
   const toolsButton = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(false);
@@ -65,7 +81,7 @@ function CharacterSheet({ online }: { online?: OnlineEditor }) {
 
   const saveCharacter = useCallback((sheet: Character, send = true) => {
     try {
-      saveBrowserDraft(localStorage, sheet);
+      saveBrowserDraft(localStorage, sheet, slot);
       setSaveStatus('saved');
       if (send) sendPendingDraft();
       return true;
@@ -74,7 +90,7 @@ function CharacterSheet({ online }: { online?: OnlineEditor }) {
       setNotice('No se pudo guardar localmente. Tus cambios siguen visibles y podés exportarlos como JSON.');
       return false;
     }
-  }, [sendPendingDraft]);
+  }, [sendPendingDraft, slot]);
 
   useEffect(() => {
     if (online || initial.warning) return;
@@ -162,6 +178,22 @@ function CharacterSheet({ online }: { online?: OnlineEditor }) {
     }
   };
 
+  const switchCharacter = (target: number | 'new') => {
+    if (!onSelectSlot || (character !== initial.character && !saveCharacter(character))) return false;
+    try {
+      const next = target === 'new' ? createCharacterSlot(localStorage) : target;
+      if (next === null) {
+        setNotice('Ya tenés 10 personajes en este navegador.');
+        return false;
+      }
+      onSelectSlot(next, target === 'new');
+      return true;
+    } catch {
+      setNotice('No se pudo abrir el personaje. Revisá el espacio de almacenamiento del navegador.');
+      return false;
+    }
+  };
+
   return (
     <div className={`app-shell ${editing ? 'is-editing' : ''}`}>
       {online && <nav className="cloud-sheet-nav" aria-label="Ficha en línea">
@@ -195,12 +227,16 @@ function CharacterSheet({ online }: { online?: OnlineEditor }) {
           </div>
         )}
 
-        <section className="hero-panel">
+        <section className={onSelectSlot ? 'hero-panel roster-enabled' : 'hero-panel'}>
+          {onSelectSlot && <CharacterMenu slot={slot} character={character} onSelect={switchCharacter}
+            onCreate={() => { switchCharacter('new'); }} />}
           {!editing && !online?.readOnly && <EditButton label="ficha" buttonRef={toolsButton} onOpen={() => setEditing(true)} />}
           <div className="hero-identity">
-            <Portrait image={character.portrait} editing={editing}
-              onChange={(portrait) => setCharacter((current) => ({ ...current, portrait }))} />
-            <EditableIdentity character={character} editing={editing} onChange={({ name, playerName }) => setCharacter((current) => ({ ...current, name, playerName }))} />
+            <div className="hero-profile">
+              <Portrait image={character.portrait} editing={editing}
+                onChange={(portrait) => setCharacter((current) => ({ ...current, portrait }))} />
+              <EditableIdentity character={character} editing={editing} onChange={({ name, playerName }) => setCharacter((current) => ({ ...current, name, playerName }))} />
+            </div>
             {!online && <p className="browser-sync-note" role="status">
               {browserSyncStatus === 'sent' ? 'Ficha guardada en la campaña.' : browserSyncStatus === 'sending' ? 'Sincronizando ficha…' : 'La ficha se comparte con el administrador de la campaña al editarla.'}
             </p>}

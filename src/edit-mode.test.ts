@@ -15,7 +15,9 @@ it('abre la ficha en lectura con las tres barras activas y un solo lápiz', () =
   for (const key of [...STAT_GROUPS.fisicas, ...STAT_GROUPS.mentales]) character.stats[key] = 8;
   character.currentResources.esfuerzoFisico = 7;
   character.currentResources.esfuerzoMental = 6;
-  vi.stubGlobal('localStorage', { getItem: () => JSON.stringify(character) });
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => key === 'mundo-super-heroes:character:v1' ? JSON.stringify(character) : null,
+  });
 
   const markup = renderToStaticMarkup(createElement(App));
   expect(markup).toContain('Centinela');
@@ -30,7 +32,8 @@ it('abre la ficha en lectura con las tres barras activas y un solo lápiz', () =
   expect(markup).toContain('Mental, fijar actual en 8');
   expect(markup).not.toContain('>Recursos<');
   expect(markup).not.toContain('edit-toolbar');
-  expect(markup).toMatch(/<section class="hero-panel"><button[^>]*aria-label="Editar ficha"/);
+  expect(markup).toContain('aria-label="Abrir lista de personajes"');
+  expect(markup).toContain('aria-label="Editar ficha"');
   expect(markup.match(/class="edit-button"/g)).toHaveLength(1);
   expect(markup.indexOf('>Notas</h2>')).toBeGreaterThan(markup.indexOf('>Valores y motivaciones</h2>'));
 });

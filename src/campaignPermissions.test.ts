@@ -99,3 +99,21 @@ it('guarda una ficha por navegador sin exponer la edición ni la lectura a otros
   await expect(database.query('select public.save_browser_character($1)', [{ schemaVersion: 2 }]))
     .rejects.toThrow(/Only a browser session/);
 });
+
+it('migra la ficha previa al primer lugar y limita un navegador a diez personajes', async () => {
+  const sql = await import('../supabase/migrations/202612050003_browser_roster.sql?raw');
+  await database.exec('reset role');
+  await database.exec(sql.default);
+  await asUser(firstBrowser);
+  expect((await database.query('select name, browser_slot from public.campaign_characters')).rows)
+    .toEqual([{ name: 'Segunda versión', browser_slot: 1 }]);
+  for (let slot = 2; slot <= 10; slot++) {
+    await database.query('select public.save_browser_character_slot($1, $2)', [slot, { schemaVersion: 2, name: `PJ ${slot}` }]);
+  }
+  await expect(database.query('select public.save_browser_character_slot($1, $2)', [11, { schemaVersion: 2 }]))
+    .rejects.toThrow(/between 1 and 10/);
+  await database.query('select public.save_browser_character($1)', [{ schemaVersion: 2, name: 'Actualizada desde la página anterior' }]);
+  expect((await database.query('select browser_slot from public.campaign_characters')).rows).toHaveLength(10);
+  await asUser(secondBrowser);
+  expect((await database.query('select browser_slot from public.campaign_characters')).rows).toEqual([]);
+});
