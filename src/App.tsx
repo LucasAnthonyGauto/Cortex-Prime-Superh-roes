@@ -4,6 +4,7 @@ import { calculateResourceMaxima, Character, createEmptyCharacter, hasCharacterC
 
 import { readCharacter, writeCharacter } from './storage';
 import { NotesPanel } from './NotesPanel';
+import { Campaign } from './Campaign';
 
 function loadCharacter(): { character: Character; warning: string | null } {
   try {
@@ -14,8 +15,26 @@ function loadCharacter(): { character: Character; warning: string | null } {
 }
 
 export function App() {
-  const [initial] = useState(loadCharacter);
+  const [online, setOnline] = useState(false);
+  if (online) return <Campaign onExit={() => setOnline(false)} renderSheet={(sheet) =>
+    <CharacterSheet key={sheet.id} online={sheet} />
+  } />;
+  return <CharacterSheet onOpenCampaign={() => setOnline(true)} />;
+}
+
+export type OnlineEditor = {
+  id: string;
+  character: Character;
+  readOnly: boolean;
+  save: (character: Character) => Promise<void>;
+  onBack: () => void;
+};
+
+function CharacterSheet({ online, onOpenCampaign }: { online?: OnlineEditor; onOpenCampaign?: () => void }) {
+  const [initial] = useState(() => online ? { character: online.character, warning: null } : loadCharacter());
   const [character, setCharacter] = useState(initial.character);
+  const [savedCharacter, setSavedCharacter] = useState(initial.character);
+  const savingOnline = useRef(false);
   const [editing, setEditing] = useState(false);
   const toolsButton = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -23,6 +42,7 @@ export function App() {
   const [notice, setNotice] = useState<string | null>(initial.warning);
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'error'>(initial.warning ? 'error' : 'saved');
   const maxima = useMemo(() => calculateResourceMaxima(character), [character]);
+  const onlineDirty = Boolean(online && !online.readOnly && character !== savedCharacter);
 
   useEffect(() => {
     if (editing === wasEditing.current) return;
@@ -43,12 +63,35 @@ export function App() {
     }
   }, []);
 
+  const saveOnline = async (close: boolean) => {
+    if (!online || online.readOnly || savingOnline.current) return;
+    if (!onlineDirty) {
+      if (close) setEditing(false);
+      return;
+    }
+    savingOnline.current = true;
+    setSaveStatus('saving');
+    try {
+      await online.save(character);
+      setSavedCharacter(character);
+      setSaveStatus('saved');
+      setNotice(null);
+      if (close) setEditing(false);
+    } catch (error) {
+      setSaveStatus('error');
+      setNotice(error instanceof Error ? error.message : 'No se pudo guardar en línea. Volvé a intentar o exportá tus cambios.');
+    } finally {
+      savingOnline.current = false;
+    }
+  };
+
   const closeToolbar = () => {
+    if (online) { void saveOnline(true); return; }
     if (character === initial.character || saveCharacter(character)) setEditing(false);
   };
 
   useEffect(() => {
-    if (character === initial.character) return;
+    if (online || character === initial.character) return;
     setSaveStatus('saving');
     let pending = true;
     const save = () => {
@@ -60,7 +103,17 @@ export function App() {
       window.clearTimeout(timeout);
       window.removeEventListener('pagehide', save);
     };
-  }, [character, initial.character, saveCharacter]);
+  }, [character, initial.character, online, saveCharacter]);
+
+  useEffect(() => {
+    if (!onlineDirty) return;
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', beforeUnload);
+    return () => window.removeEventListener('beforeunload', beforeUnload);
+  }, [onlineDirty]);
 
   const updateResourceInputs = (update: (current: Character) => Character) => setCharacter((current) => {
     const next = update(current);
@@ -85,35 +138,49 @@ export function App() {
 
   return (
     <div className={`app-shell ${editing ? 'is-editing' : ''}`}>
+      {online && <nav className="cloud-sheet-nav" aria-label="Ficha en línea">
+        <button type="button" className="secondary-button" disabled={saveStatus === 'saving'} onClick={() => {
+          if (!onlineDirty || window.confirm('¿Volver a la lista sin guardar los cambios en línea?')) online.onBack();
+        }}>Volver a las fichas</button>
+        <span role="status">{online.readOnly ? 'Vista de administración · Solo lectura' : onlineDirty ? 'Cambios sin guardar' : 'Ficha en línea'}</span>
+        {!editing && onlineDirty && <button type="button" disabled={saveStatus === 'saving'} className="primary-button" onClick={() => void saveOnline(false)}>
+          {saveStatus === 'saving' ? 'Guardando…' : 'Guardar en línea'}
+        </button>}
+      </nav>}
       {editing && (
         <header className="sheet-tools-open">
           <div className="edit-toolbar" role="group" aria-label="Acciones de la ficha">
             <ImportExport character={character} onImport={importFile} />
-            <button ref={closeButton} type="button" className="primary-button" onClick={closeToolbar}>Cerrar</button>
+            <button ref={closeButton} type="button" className="primary-button" disabled={Boolean(online && saveStatus === 'saving')} onClick={closeToolbar}>
+              {online && saveStatus === 'saving' ? 'Guardando…' : 'Cerrar'}
+            </button>
           </div>
         </header>
       )}
       <main>
         <span className="sr-only" role="status">
-          {saveStatus === 'saved' ? 'Guardado local' : saveStatus === 'saving' ? 'Guardando…' : 'Error de guardado'}
+          {saveStatus === 'saved' ? (online ? 'Guardado en línea' : 'Guardado local') : saveStatus === 'saving' ? 'Guardando…' : 'Error de guardado'}
         </span>
         {notice && <div className="notice" role="status"><span>{notice}</span><button type="button" onClick={() => setNotice(null)} aria-label="Cerrar aviso">×</button></div>}
 
         <section className="hero-panel">
-          {!editing && <EditButton label="ficha" buttonRef={toolsButton} onOpen={() => setEditing(true)} />}
+          {!editing && !online?.readOnly && <EditButton label="ficha" buttonRef={toolsButton} onOpen={() => setEditing(true)} />}
           <div className="hero-identity">
             <Portrait image={character.portrait} editing={editing}
               onChange={(portrait) => setCharacter((current) => ({ ...current, portrait }))} />
             <EditableIdentity character={character} editing={editing} onChange={({ name, playerName }) => setCharacter((current) => ({ ...current, name, playerName }))} />
+            {!editing && onOpenCampaign && <button type="button" className="secondary-button cloud-entry" onClick={() => {
+              if (character === initial.character || saveCharacter(character)) onOpenCampaign();
+            }}>Fichas en línea</button>}
           </div>
           <div className="resources">
-            <ResourceBar label="Vida" resourceKey="vida" current={character.currentResources.vida} maximum={maxima.vida}
+            <ResourceBar label="Vida" resourceKey="vida" current={character.currentResources.vida} maximum={maxima.vida} interactive={!online?.readOnly}
               onMaximumChange={editing
                 ? (vidaMax) => updateResourceInputs((current) => ({ ...current, vidaMax }))
                 : undefined}
               onChange={(vida) => setCharacter((current) => ({ ...current, currentResources: { ...current.currentResources, vida } }))} />
-            <ResourceBar label="Físico" resourceKey="esfuerzoFisico" current={character.currentResources.esfuerzoFisico} maximum={maxima.esfuerzoFisico} onChange={(esfuerzoFisico) => setCharacter((current) => ({ ...current, currentResources: { ...current.currentResources, esfuerzoFisico } }))} />
-            <ResourceBar label="Mental" resourceKey="esfuerzoMental" current={character.currentResources.esfuerzoMental} maximum={maxima.esfuerzoMental} onChange={(esfuerzoMental) => setCharacter((current) => ({ ...current, currentResources: { ...current.currentResources, esfuerzoMental } }))} />
+            <ResourceBar label="Físico" resourceKey="esfuerzoFisico" current={character.currentResources.esfuerzoFisico} maximum={maxima.esfuerzoFisico} interactive={!online?.readOnly} onChange={(esfuerzoFisico) => setCharacter((current) => ({ ...current, currentResources: { ...current.currentResources, esfuerzoFisico } }))} />
+            <ResourceBar label="Mental" resourceKey="esfuerzoMental" current={character.currentResources.esfuerzoMental} maximum={maxima.esfuerzoMental} interactive={!online?.readOnly} onChange={(esfuerzoMental) => setCharacter((current) => ({ ...current, currentResources: { ...current.currentResources, esfuerzoMental } }))} />
           </div>
         </section>
 

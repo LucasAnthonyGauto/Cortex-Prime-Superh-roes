@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react';
-import { AssignedDie, Character, CharacterValue, DICE, Die, Power, RESOURCE_LIMIT, ResourceKey, Trait, VALUE_INFO, VALUE_KEYS } from './model';
+import { AssignedDie, Character, CharacterValue, DICE, Die, RESOURCE_LIMIT, ResourceKey, Trait, VALUE_INFO, VALUE_KEYS } from './model';
 
 type DieSelectProps = {
   value: AssignedDie;
@@ -55,9 +55,10 @@ type ResourceBarProps = {
   maximum: number | null;
   onMaximumChange?: (value: number) => void;
   onChange: (value: number) => void;
+  interactive?: boolean;
 };
 
-export function ResourceBar({ label, resourceKey, current, maximum, onMaximumChange, onChange }: ResourceBarProps) {
+export function ResourceBar({ label, resourceKey, current, maximum, onMaximumChange, onChange, interactive = true }: ResourceBarProps) {
   const pending = maximum === null || current === null;
   const [maximumError, setMaximumError] = useState(false);
   const maximumErrorId = useId();
@@ -102,13 +103,14 @@ export function ResourceBar({ label, resourceKey, current, maximum, onMaximumCha
       <div className="resource-detail">
         {onMaximumChange && maximumError && <span id={maximumErrorId} className="resource-error" role="status">Ingresá un número entero entre 1 y {RESOURCE_LIMIT}.</span>}
         {!pending && (
-          <div className="resource-controls">
-            <button type="button" className="step-button" onClick={() => onChange(current - 1)} disabled={current === 0} aria-label={`Restar uno a ${label}`}>−</button>
+          <div className={interactive ? 'resource-controls' : undefined}>
+            {interactive && <button type="button" className="step-button" onClick={() => onChange(current - 1)} disabled={current === 0} aria-label={`Restar uno a ${label}`}>−</button>}
             <div className="segments" role="group" aria-label={`${label}: ${current} de ${maximum}`}>
               {Array.from({ length: maximum }, (_, index) => {
                 const position = index + 1;
                 const filled = position <= current;
                 const className = `segment ${filled ? 'filled' : 'spent'}`;
+                if (!interactive) return <span key={position} className={className} aria-hidden="true" />;
                 return (
                   <button
                     type="button"
@@ -121,7 +123,7 @@ export function ResourceBar({ label, resourceKey, current, maximum, onMaximumCha
                 );
               })}
             </div>
-            <button type="button" className="step-button" onClick={() => onChange(current + 1)} disabled={current === maximum} aria-label={`Sumar uno a ${label}`}>+</button>
+            {interactive && <button type="button" className="step-button" onClick={() => onChange(current + 1)} disabled={current === maximum} aria-label={`Sumar uno a ${label}`}>+</button>}
           </div>
         )}
         {pending && !onMaximumChange && <span className="resource-help">Completá los dados en Estadísticas.</span>}
@@ -130,83 +132,75 @@ export function ResourceBar({ label, resourceKey, current, maximum, onMaximumCha
   );
 }
 
-export function PowerList({ powers, onChange, editing }: { editing: boolean; powers: Power[]; onChange: (powers: Power[]) => void }) {
-  const visiblePowers = editing ? powers : powers.filter((power) => power.name.trim() || power.description.trim() || power.die !== null);
+type TraitListProps = { editing: boolean; onChange: (traits: Trait[]) => void };
+
+const traitLabels = {
+  power: { title: 'Poderes', name: 'Nombre del poder', item: 'poder', empty: 'Todavía no hay poderes descubiertos.', article: 'el' },
+  competency: { title: 'Competencias', name: 'Nombre de la competencia', item: 'competencia', empty: 'No hay competencias cargadas.', article: 'la' },
+} as const;
+
+function TraitList({ traits, onChange, editing, kind }: TraitListProps & { traits: Trait[]; kind: keyof typeof traitLabels }) {
+  const labels = traitLabels[kind];
+  const hasContent = (trait: Trait) => Boolean(trait.name.trim() || trait.description.trim() || trait.die !== null);
+  const visibleTraits = editing ? traits : traits.filter(hasContent);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const update = (id: string, patch: Partial<Power>) => onChange(powers.map((power) => power.id === id ? { ...power, ...patch } : power));
-  const remove = (power: Power) => {
-    if ((power.name.trim() || power.description.trim() || power.die !== null) && !window.confirm(`¿Eliminar el poder “${power.name || 'sin nombre'}”?`)) return;
-    onChange(powers.filter((item) => item.id !== power.id));
+  const update = (id: string, patch: Partial<Omit<Trait, 'id'>>) => onChange(traits.map((trait) => trait.id === id ? { ...trait, ...patch } : trait));
+  const remove = (trait: Trait) => {
+    if (hasContent(trait) && !window.confirm(`¿Eliminar ${labels.article} ${labels.item} “${trait.name || 'sin nombre'}”?`)) return;
+    onChange(traits.filter((item) => item.id !== trait.id));
   };
   const add = () => {
     const id = crypto.randomUUID();
-    onChange([...powers, { id, name: '', die: null, description: '' }]);
+    onChange([...traits, { id, name: '', die: null, description: '' }]);
     setExpanded((current) => new Set(current).add(id));
   };
   return (
-    <Panel title="Poderes">
+    <Panel title={labels.title}>
       <div className="stack">
-        {visiblePowers.length === 0 && <EmptyState text="Todavía no hay poderes descubiertos." />}
-        {visiblePowers.map((power, index) => {
-          const open = expanded.has(power.id);
+        {visibleTraits.length === 0 && <EmptyState text={labels.empty} />}
+        {visibleTraits.map((trait, index) => {
+          const open = expanded.has(trait.id);
+          const itemName = trait.name.trim() || `${labels.item} ${index + 1}`;
           return (
-            <article className="trait-card" key={power.id}>
+            <article className="trait-card" key={trait.id}>
               <div className="trait-main">
                 {editing ? <label>
-                  <span className="sr-only">Nombre del poder {index + 1}</span>
-                  <input value={power.name} onChange={(event) => update(power.id, { name: event.target.value })} placeholder="Nombre del poder" />
-                </label> : <h3 className="trait-name">{power.name.trim() || 'Poder sin nombre'}</h3>}
-                <DieSelect editing={editing} value={power.die} onChange={(die) => update(power.id, { die })} label={power.name || `poder ${index + 1}`} />
+                  <span className="sr-only">{labels.name} {index + 1}</span>
+                  <input value={trait.name} onChange={(event) => update(trait.id, { name: event.target.value })} placeholder={labels.name} />
+                </label> : <h3 className="trait-name">{trait.name.trim() || `${labels.item[0].toUpperCase()}${labels.item.slice(1)} sin nombre`}</h3>}
+                <DieSelect editing={editing} value={trait.die} onChange={(die) => update(trait.id, { die })} label={itemName} />
               </div>
               {editing && <div className="trait-actions">
                 <button type="button" className="text-button" onClick={() => setExpanded((current) => {
-                  const next = new Set(current); open ? next.delete(power.id) : next.add(power.id); return next;
+                  const next = new Set(current);
+                  if (open) next.delete(trait.id);
+                  else next.add(trait.id);
+                  return next;
                 })} aria-expanded={open}>{open ? 'Ocultar descripción' : 'Editar descripción'}</button>
-                <button type="button" className="icon-button danger" onClick={() => remove(power)} aria-label={`Eliminar ${power.name || 'poder'}`}>Eliminar</button>
+                <button type="button" className="icon-button danger" onClick={() => remove(trait)} aria-label={`Eliminar ${itemName}`}>Eliminar</button>
               </div>}
-              {editing && open && <textarea value={power.description} onChange={(event) => update(power.id, { description: event.target.value })} placeholder="Descripción y funcionamiento" aria-label={`Descripción de ${power.name || 'poder'}`} rows={4} />}
-              {!editing && power.description.trim() && (
+              {editing && open && <textarea value={trait.description} onChange={(event) => update(trait.id, { description: event.target.value })} placeholder="Descripción y funcionamiento" aria-label={`Descripción de ${itemName}`} rows={4} />}
+              {!editing && trait.description.trim() && (
                 <details className="trait-description">
                   <summary>Descripción</summary>
-                  <p className="read-text">{power.description}</p>
+                  <p className="read-text">{trait.description}</p>
                 </details>
               )}
             </article>
           );
         })}
       </div>
-      {editing && <button type="button" className="add-button" onClick={add}>+ Agregar poder</button>}
+      {editing && <button type="button" className="add-button" onClick={add}>+ Agregar {labels.item}</button>}
     </Panel>
   );
 }
 
-export function CompetencyList({ competencies, onChange, editing }: { editing: boolean; competencies: Trait[]; onChange: (traits: Trait[]) => void }) {
-  const visibleCompetencies = editing ? competencies : competencies.filter((trait) => trait.name.trim() || trait.die !== null);
-  const update = (id: string, patch: Partial<Trait>) => onChange(competencies.map((trait) => trait.id === id ? { ...trait, ...patch } : trait));
-  const remove = (trait: Trait) => {
-    if ((trait.name.trim() || trait.die !== null) && !window.confirm(`¿Eliminar la competencia “${trait.name || 'sin nombre'}”?`)) return;
-    onChange(competencies.filter((item) => item.id !== trait.id));
-  };
-  return (
-    <Panel title="Competencias">
-      <div className="stack compact-stack">
-        {visibleCompetencies.length === 0 && <EmptyState text="No hay competencias cargadas." />}
-        {visibleCompetencies.map((trait, index) => (
-          <article className={`trait-card compact ${editing ? 'trait-editing' : ''}`} key={trait.id}>
-            <div className="trait-main">
-              {editing ? <label>
-                <span className="sr-only">Nombre de la competencia {index + 1}</span>
-                <input value={trait.name} onChange={(event) => update(trait.id, { name: event.target.value })} placeholder="Nombre de la competencia" />
-              </label> : <h3 className="trait-name">{trait.name.trim() || 'Competencia sin nombre'}</h3>}
-              <DieSelect editing={editing} value={trait.die} onChange={(die) => update(trait.id, { die })} label={trait.name || `competencia ${index + 1}`} />
-              {editing && <button type="button" className="icon-button danger" onClick={() => remove(trait)} aria-label={`Eliminar ${trait.name || 'competencia'}`}>Eliminar</button>}
-            </div>
-          </article>
-        ))}
-      </div>
-      {editing && <button type="button" className="add-button" onClick={() => onChange([...competencies, { id: crypto.randomUUID(), name: '', die: null }])}>+ Agregar competencia</button>}
-    </Panel>
-  );
+export function PowerList({ powers, ...props }: TraitListProps & { powers: Trait[] }) {
+  return <TraitList traits={powers} kind="power" {...props} />;
+}
+
+export function CompetencyList({ competencies, ...props }: TraitListProps & { competencies: Trait[] }) {
+  return <TraitList traits={competencies} kind="competency" {...props} />;
 }
 
 export function ValuesPanel({ values, onChange, editing }: { editing: boolean; values: Character['values']; onChange: (key: keyof Character['values'], value: CharacterValue) => void }) {

@@ -32,8 +32,7 @@ export type ResourceKey = 'vida' | 'esfuerzoFisico' | 'esfuerzoMental';
 export const RESOURCE_LIMIT = 12;
 const DEFAULT_LIFE = 4;
 
-export type Trait = { id: string; name: string; die: AssignedDie };
-export type Power = Trait & { description: string };
+export type Trait = { id: string; name: string; die: AssignedDie; description: string };
 export type CharacterValue = { die: AssignedDie; statement: string };
 export type CharacterNote = { id: string; title: string; text: string };
 
@@ -43,7 +42,7 @@ export type Character = {
   playerName: string;
   portrait?: string | null;
   stats: Record<StatKey, AssignedDie>;
-  powers: Power[];
+  powers: Trait[];
   competencies: Trait[];
   values: Record<ValueKey, CharacterValue>;
   notes?: CharacterNote[];
@@ -142,10 +141,13 @@ export function validateCharacter(input: unknown): Character {
   if (!exactKeys(stats, STAT_KEYS) || !STAT_KEYS.every((key) => validDie(stats[key]))) {
     throw new Error('Las 17 estadísticas o sus dados no son válidos.');
   }
-  const validTrait = (entry: unknown, power: boolean): boolean => isRecord(entry) &&
-    exactKeys(entry, power ? ['id', 'name', 'die', 'description'] : ['id', 'name', 'die']) &&
-    typeof entry.id === 'string' && entry.id.length > 0 && typeof entry.name === 'string' && validDie(entry.die) &&
-    (!power || typeof entry.description === 'string');
+  const validTrait = (entry: unknown, descriptionRequired: boolean): boolean => {
+    if (!isRecord(entry)) return false;
+    const hasDescription = Object.hasOwn(entry, 'description');
+    return exactKeys(entry, hasDescription ? ['id', 'name', 'die', 'description'] : ['id', 'name', 'die']) &&
+      typeof entry.id === 'string' && entry.id.length > 0 && typeof entry.name === 'string' && validDie(entry.die) &&
+      (hasDescription ? typeof entry.description === 'string' : !descriptionRequired);
+  };
   if (!Array.isArray(input.powers) || !input.powers.every((item) => validTrait(item, true))) throw new Error('La lista de poderes no es válida.');
   if (!Array.isArray(input.competencies) || !input.competencies.every((item) => validTrait(item, false))) throw new Error('La lista de competencias no es válida.');
   const ids = [...input.powers, ...input.competencies].map((item) => (item as Record<string, unknown>).id);
@@ -167,7 +169,9 @@ export function validateCharacter(input: unknown): Character {
   if (vidaMax !== null && (typeof vidaMax !== 'number' || !Number.isInteger(vidaMax) || vidaMax < 1 || vidaMax > RESOURCE_LIMIT)) {
     throw new Error('La Vida máxima debe ser un entero entre 1 y 12.');
   }
-  const character = { ...input, schemaVersion: 2, vidaMax } as unknown as Character;
+  const competencies = (input.competencies as (Omit<Trait, 'description'> & { description?: string })[])
+    .map((trait) => ({ ...trait, description: trait.description ?? '' }));
+  const character = { ...input, schemaVersion: 2, vidaMax, competencies } as unknown as Character;
   const maxima = calculateResourceMaxima(character);
   for (const key of Object.keys(maxima) as ResourceKey[]) {
     const current = character.currentResources[key];

@@ -28,7 +28,24 @@ En **Notas**, al final de la ficha, podés agregar textos libres con título, po
 
 La ficha se guarda automáticamente en `localStorage` después de cada cambio. La exportación JSON usa `schemaVersion: 2` y la importación también admite fichas de la versión 1. Al abrir una ficha anterior, se conserva su máximo de Vida como valor editable. La importación valida la estructura, los dados y los límites de los recursos antes de reemplazar el estado actual.
 
-No hay backend, telemetría, fuentes, imágenes ni APIs externas. Después de cargar los archivos locales del build, la aplicación puede usarse sin conexión.
+La ficha local puede usarse sin conexión después de cargar la app. El modo en línea usa Supabase y requiere conexión y una cuenta habilitada para la campaña.
+
+## Campaña en línea
+
+**Fichas en línea** abre la pantalla de ingreso. Un jugador puede crear fichas o subir una copia de su ficha local. Los cambios de una ficha en línea se guardan al cerrar la edición o al tocar **Guardar en línea** para cambios hechos directamente en las barras. Las copias locales y en línea son independientes.
+
+El proyecto usa la clave publicable de Supabase. Podés reemplazar el proyecto del build con `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`. La contraseña de la base y las claves secretas quedan fuera del frontend y del repositorio.
+
+En un proyecto nuevo, aplicá `supabase/migrations/202612050001_campaign.sql` una sola vez. Las tablas están cerradas a visitantes y a usuarios sin membresía, incluso si acceden directamente a la API. Admin puede consultar todas las fichas y solo editar las propias.
+
+Para habilitar cuentas sin depender del envío de correos de Supabase, crealas desde **Authentication → Users → Add user** con correo confirmado y una contraseña única inicial. Compartí esa contraseña por un medio privado. Supabase Auth y la membresía del juego son independientes de la sesión del dashboard. Una vez creada la cuenta, en SQL Editor asignale un rol usando su UUID:
+
+```sql
+insert into public.campaign_members (user_id, role)
+values ('UUID_DE_LA_CUENTA', 'admin');
+```
+
+Usá `player` para jugadores. Otorgá `admin` únicamente a quien deba leer todas las fichas. Hasta que exista esa membresía, el ingreso a la campaña queda bloqueado para esa cuenta.
 
 ## GitHub Pages
 

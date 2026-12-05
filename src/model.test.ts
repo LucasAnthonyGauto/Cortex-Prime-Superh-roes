@@ -46,6 +46,15 @@ describe('fórmulas de recursos', () => {
 
 describe('validación de importación', () => {
   it('acepta una ficha nueva válida', () => expect(validateCharacter(createEmptyCharacter())).toEqual(createEmptyCharacter()));
+  it('conserva competencias antiguas sin descripción y las deja listas para editar', () => {
+    const oldTrait = { id: 'competencia-1', name: 'Medicina', die: 6 };
+    const character = validateCharacter({ ...createEmptyCharacter(), competencies: [oldTrait] });
+    expect(character.competencies).toEqual([{ ...oldTrait, description: '' }]);
+  });
+  it('rechaza descripciones de competencias que no sean texto', () => {
+    const invalidTrait = { id: 'competencia-1', name: 'Medicina', die: 6, description: 42 };
+    expect(() => validateCharacter({ ...createEmptyCharacter(), competencies: [invalidTrait] })).toThrow(/competencias/);
+  });
   it('considera que una ficha con una nota escrita tiene contenido', () => {
     const character = createEmptyCharacter();
     character.notes = [{ id: 'note-1', title: 'Motivaciones', text: '' }];

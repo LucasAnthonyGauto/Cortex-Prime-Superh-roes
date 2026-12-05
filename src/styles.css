@@ -120,9 +120,6 @@ main { padding-top: 12px; }
 .text-button:hover { color: var(--text); }
 .danger:hover { color: #ee8585; background: #321d20; }
 .trait-card textarea { margin-top: 9px; }
-.compact-stack { gap: 7px; }
-.trait-card.compact { padding: 8px; }
-.trait-card.compact.trait-editing .trait-main { grid-template-columns: minmax(0, 1fr) auto auto; }
 .add-button { width: calc(100% - 24px); margin: 0 12px 12px; padding: 9px; color: #d8c58d; background: #25251f; border: 1px dashed #675b36; }
 .add-button:hover { background: #302d20; border-style: solid; }
 .empty-state { margin: 0; padding: 6px; color: var(--muted); font-size: .88rem; }
@@ -151,6 +148,15 @@ main { padding-top: 12px; }
 .note-card label { display: grid; gap: 5px; color: var(--muted); font-size: .85rem; }
 .note-card textarea { margin-top: 0; }
 .note-card .icon-button { justify-self: end; }
+.cloud-entry { justify-self: start; font-size: .85rem; }
+.cloud-sheet-nav, .campaign-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 0; }
+.cloud-sheet-nav span { color: var(--muted); font-size: .85rem; }
+.campaign-panel { max-width: 700px; margin: 12px auto; }
+.campaign-login { display: grid; gap: 12px; max-width: 420px; padding: 16px; }
+.campaign-login label { display: grid; gap: 5px; }
+.campaign-actions { justify-content: flex-start; padding-inline: 12px; }
+.campaign-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px; border: 1px solid var(--border-soft); border-radius: 8px; }
+.campaign-row > div { min-width: 0; }
 
 .hero-panel > .edit-button { background: #202631; border-color: var(--border); }
 .hero-panel > .edit-button:hover { border-color: #798696; }
@@ -197,8 +203,6 @@ main { padding-top: 12px; }
   .file-actions { gap: 7px; }
   .resource-controls { grid-template-columns: 30px 1fr 30px; gap: 5px; }
   .segment { border-radius: 2px; }
-  .trait-card.compact.trait-editing .trait-main { grid-template-columns: minmax(0, 1fr) auto; }
-  .trait-card.compact .icon-button { grid-column: 1 / -1; justify-self: end; }
 }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }

@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, expect, it, vi } from 'vitest';
 import { App } from './App';
-import { PowerList } from './components';
+import { CompetencyList, PowerList } from './components';
 import { NotesPanel } from './NotesPanel';
 import { createEmptyCharacter, STAT_GROUPS } from './model';
 
@@ -65,4 +65,16 @@ it('muestra los controles de Poderes solo cuando esa sección está en edición'
   expect(editing).toContain('<select');
   expect(editing).toContain('Nombre del poder 2');
   expect(editing).toContain('Agregar poder');
+});
+
+it('muestra la descripción de una competencia como texto desplegable', () => {
+  const props = {
+    competencies: [{ id: 'medicina', name: 'Medicina', die: 6 as const, description: 'Primeros auxilios.\nAtención en campo.' }],
+    onChange: () => {},
+  };
+  const reading = renderToStaticMarkup(createElement(CompetencyList, { ...props, editing: false }));
+  expect(reading).toContain('<summary>Descripción</summary>');
+  expect(reading).toContain('Primeros auxilios.\nAtención en campo.');
+  const editing = renderToStaticMarkup(createElement(CompetencyList, { ...props, editing: true }));
+  expect(editing).toContain('Editar descripción');
 });

@@ -11,6 +11,7 @@ it('restaura la ficha y conserva un recurso consumido al volver a leerla', () =>
   character.vidaMax = 9;
   character.portrait = 'data:image/jpeg;base64,/9j/2Q==';
   character.notes = [{ id: 'note-1', title: 'Motivación', text: 'Proteger el barrio.\nCumplir mi promesa.' }];
+  character.competencies = [{ id: 'medicina', name: 'Medicina', die: 6, description: 'Primeros auxilios.\nAtención en campo.' }];
   character.currentResources.vida = 3;
   character.values.deber = { die: 10, statement: 'Cumplir mi promesa.' };
   writeCharacter({ setItem: (key, value) => storage.set(key, value) }, character);
