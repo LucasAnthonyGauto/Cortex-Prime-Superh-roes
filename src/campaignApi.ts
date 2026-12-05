@@ -7,9 +7,25 @@ import type { Character } from './model';
 const url = import.meta.env.VITE_SUPABASE_URL ?? 'https://dekdygjitecatfyjzqvo.supabase.co';
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? 'sb_publishable_9YXlFREs7SfipbGBDhVglQ_NqMAKNCi';
 let client: SupabaseClient<CampaignDatabase> | undefined;
+let browserClient: SupabaseClient<CampaignDatabase> | undefined;
 
 export function campaignClient() {
   return client ??= createClient<CampaignDatabase>(url, key);
+}
+
+export async function saveBrowserSheet(character: Character) {
+  const db = browserClient ??= createClient<CampaignDatabase>(url, key, {
+    auth: { storageKey: 'cortex-browser-session', detectSessionInUrl: false },
+  });
+  const { data, error } = await db.auth.getSession();
+  if (error) throw error;
+
+  if (!data.session) {
+    const result = await db.auth.signInAnonymously();
+    if (result.error) throw result.error;
+  }
+  const { error: saveError } = await db.rpc('save_browser_character', { p_document: character });
+  if (saveError) throw saveError;
 }
 
 export type Membership = 'player' | 'admin';
@@ -44,7 +60,9 @@ type CampaignDatabase = {
       };
     };
     Views: Record<never, never>;
-    Functions: Record<never, never>;
+    Functions: {
+      save_browser_character: { Args: { p_document: Character }; Returns: undefined };
+    };
   };
 };
 

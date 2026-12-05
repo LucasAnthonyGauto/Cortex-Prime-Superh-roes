@@ -148,7 +148,8 @@ main { padding-top: 12px; }
 .note-card label { display: grid; gap: 5px; color: var(--muted); font-size: .85rem; }
 .note-card textarea { margin-top: 0; }
 .note-card .icon-button { justify-self: end; }
-.cloud-entry { justify-self: start; font-size: .85rem; }
+.browser-sync-note { margin: 0; color: var(--muted); font-size: .78rem; line-height: 1.4; }
+.notice .sync-retry { font-size: .85rem; }
 .cloud-sheet-nav, .campaign-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 0; }
 .cloud-sheet-nav span { color: var(--muted); font-size: .85rem; }
 .campaign-panel { max-width: 700px; margin: 12px auto; }

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CompetencyList, EditableIdentity, EditButton, ImportExport, Panel, Portrait, PowerList, ResourceBar, ValuesPanel, DieSelect } from './components';
 import { calculateResourceMaxima, Character, createEmptyCharacter, hasCharacterContent, reconcileResources, STAT_GROUPS, STAT_LABELS, StatKey, validateCharacter } from './model';
 
-import { readCharacter, writeCharacter } from './storage';
+import { readCharacter } from './storage';
+import { hasPendingBrowserDraft, saveBrowserDraft, syncPendingBrowserDraft } from './browserSync';
 import { NotesPanel } from './NotesPanel';
 import { Campaign } from './Campaign';
 
@@ -15,11 +16,11 @@ function loadCharacter(): { character: Character; warning: string | null } {
 }
 
 export function App() {
-  const [online, setOnline] = useState(false);
-  if (online) return <Campaign onExit={() => setOnline(false)} renderSheet={(sheet) =>
+  const adminPage = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('admin') === '1';
+  if (adminPage) return <Campaign onExit={() => window.location.assign(window.location.pathname)} renderSheet={(sheet) =>
     <CharacterSheet key={sheet.id} online={sheet} />
   } />;
-  return <CharacterSheet onOpenCampaign={() => setOnline(true)} />;
+  return <CharacterSheet />;
 }
 
 export type OnlineEditor = {
@@ -30,7 +31,7 @@ export type OnlineEditor = {
   onBack: () => void;
 };
 
-function CharacterSheet({ online, onOpenCampaign }: { online?: OnlineEditor; onOpenCampaign?: () => void }) {
+function CharacterSheet({ online }: { online?: OnlineEditor }) {
   const [initial] = useState(() => online ? { character: online.character, warning: null } : loadCharacter());
   const [character, setCharacter] = useState(initial.character);
   const [savedCharacter, setSavedCharacter] = useState(initial.character);
@@ -41,6 +42,7 @@ function CharacterSheet({ online, onOpenCampaign }: { online?: OnlineEditor; onO
   const wasEditing = useRef(false);
   const [notice, setNotice] = useState<string | null>(initial.warning);
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'error'>(initial.warning ? 'error' : 'saved');
+  const [browserSyncStatus, setBrowserSyncStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const maxima = useMemo(() => calculateResourceMaxima(character), [character]);
   const onlineDirty = Boolean(online && !online.readOnly && character !== savedCharacter);
 
@@ -51,17 +53,39 @@ function CharacterSheet({ online, onOpenCampaign }: { online?: OnlineEditor; onO
     button?.focus({ preventScroll: true });
   }, [editing]);
 
-  const saveCharacter = useCallback((sheet: Character) => {
+  const sendPendingDraft = useCallback(() => {
     try {
-      writeCharacter(localStorage, sheet);
+      if (!hasPendingBrowserDraft(localStorage)) return;
+    } catch {
+      return;
+    }
+    setBrowserSyncStatus('sending');
+    void syncPendingBrowserDraft().then(() => setBrowserSyncStatus('sent')).catch(() => setBrowserSyncStatus('error'));
+  }, []);
+
+  const saveCharacter = useCallback((sheet: Character, send = true) => {
+    try {
+      saveBrowserDraft(localStorage, sheet);
       setSaveStatus('saved');
+      if (send) sendPendingDraft();
       return true;
     } catch {
       setSaveStatus('error');
       setNotice('No se pudo guardar localmente. Tus cambios siguen visibles y podés exportarlos como JSON.');
       return false;
     }
-  }, []);
+  }, [sendPendingDraft]);
+
+  useEffect(() => {
+    if (online || initial.warning) return;
+    try {
+      if (hasPendingBrowserDraft(localStorage)) sendPendingDraft();
+    } catch {
+      return; // Local storage is unavailable; the sheet already reports restoration errors.
+    }
+    window.addEventListener('online', sendPendingDraft);
+    return () => window.removeEventListener('online', sendPendingDraft);
+  }, [initial.warning, online, sendPendingDraft]);
 
   const saveOnline = async (close: boolean) => {
     if (!online || online.readOnly || savingOnline.current) return;
@@ -94,14 +118,16 @@ function CharacterSheet({ online, onOpenCampaign }: { online?: OnlineEditor; onO
     if (online || character === initial.character) return;
     setSaveStatus('saving');
     let pending = true;
-    const save = () => {
-      if (pending && saveCharacter(character)) pending = false;
+    const saveOnHide = () => {
+      if (pending && saveCharacter(character, false)) pending = false;
     };
-    const timeout = window.setTimeout(save, 350);
-    window.addEventListener('pagehide', save);
+    const timeout = window.setTimeout(() => {
+      if (pending && saveCharacter(character)) pending = false;
+    }, 350);
+    window.addEventListener('pagehide', saveOnHide);
     return () => {
       window.clearTimeout(timeout);
-      window.removeEventListener('pagehide', save);
+      window.removeEventListener('pagehide', saveOnHide);
     };
   }, [character, initial.character, online, saveCharacter]);
 
@@ -162,6 +188,12 @@ function CharacterSheet({ online, onOpenCampaign }: { online?: OnlineEditor; onO
           {saveStatus === 'saved' ? (online ? 'Guardado en línea' : 'Guardado local') : saveStatus === 'saving' ? 'Guardando…' : 'Error de guardado'}
         </span>
         {notice && <div className="notice" role="status"><span>{notice}</span><button type="button" onClick={() => setNotice(null)} aria-label="Cerrar aviso">×</button></div>}
+        {!online && browserSyncStatus === 'error' && (
+          <div className="notice" role="status">
+            <span>La ficha quedó guardada en este navegador. Todavía no se pudo sincronizar con la campaña.</span>
+            <button type="button" className="secondary-button sync-retry" onClick={sendPendingDraft}>Reintentar</button>
+          </div>
+        )}
 
         <section className="hero-panel">
           {!editing && !online?.readOnly && <EditButton label="ficha" buttonRef={toolsButton} onOpen={() => setEditing(true)} />}
@@ -169,9 +201,9 @@ function CharacterSheet({ online, onOpenCampaign }: { online?: OnlineEditor; onO
             <Portrait image={character.portrait} editing={editing}
               onChange={(portrait) => setCharacter((current) => ({ ...current, portrait }))} />
             <EditableIdentity character={character} editing={editing} onChange={({ name, playerName }) => setCharacter((current) => ({ ...current, name, playerName }))} />
-            {!editing && onOpenCampaign && <button type="button" className="secondary-button cloud-entry" onClick={() => {
-              if (character === initial.character || saveCharacter(character)) onOpenCampaign();
-            }}>Fichas en línea</button>}
+            {!online && <p className="browser-sync-note" role="status">
+              {browserSyncStatus === 'sent' ? 'Ficha guardada en la campaña.' : browserSyncStatus === 'sending' ? 'Sincronizando ficha…' : 'La ficha se comparte con el administrador de la campaña al editarla.'}
+            </p>}
           </div>
           <div className="resources">
             <ResourceBar label="Vida" resourceKey="vida" current={character.currentResources.vida} maximum={maxima.vida} interactive={!online?.readOnly}
