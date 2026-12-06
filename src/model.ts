@@ -69,6 +69,27 @@ export function createEmptyCharacter(): Character {
 
 const allAssigned = (values: AssignedDie[]): values is Die[] => values.every((value) => value !== null);
 
+export function calculateStatGroupAverage(stats: Character['stats'], group: keyof typeof STAT_GROUPS): number | null {
+  const dice = STAT_GROUPS[group].map((key) => stats[key]).filter((die): die is Die => die !== null);
+  return dice.length ? dice.reduce((sum, die) => sum + die, 0) / dice.length : null;
+}
+
+function highestSix(dice: AssignedDie[]): Die[] {
+  return dice.filter((die): die is Die => die !== null).sort((a, b) => b - a).slice(0, 6);
+}
+
+export function calculateDangerLevel({ stats, powers, competencies, values }: Pick<Character, 'stats' | 'powers' | 'competencies' | 'values'>): number {
+  const bestStats = highestSix(Object.values(stats));
+  const statAverage = bestStats.reduce((sum, die) => sum + die, 0) / (bestStats.length || 1);
+
+  const bestTraits = highestSix([...powers, ...competencies].map((trait) => trait.die));
+  const missingTraits = 6 - bestTraits.length;
+  const traitAverage = bestTraits.reduce((sum, die) => sum + die, missingTraits * 4) / 6;
+
+  const highestValue = Math.max(...Object.values(values).map(({ die }) => die ?? 0));
+  return (statAverage + traitAverage + highestValue) / 3;
+}
+
 export function calculateResourceMaxima({ stats, vidaMax }: Pick<Character, 'stats' | 'vidaMax'>): Record<ResourceKey, number | null> {
   const fisico = STAT_GROUPS.fisicas.map((key) => stats[key]);
   const mental = STAT_GROUPS.mentales.map((key) => stats[key]);

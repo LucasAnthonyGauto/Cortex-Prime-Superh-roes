@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CompetencyList, EditableIdentity, EditButton, ImportExport, Panel, Portrait, PowerList, ResourceBar, ValuesPanel, DieSelect } from './components';
-import { calculateResourceMaxima, Character, createEmptyCharacter, hasCharacterContent, reconcileResources, STAT_GROUPS, STAT_LABELS, StatKey, validateCharacter } from './model';
+import { calculateDangerLevel, calculateResourceMaxima, calculateStatGroupAverage, Character, createEmptyCharacter, hasCharacterContent, reconcileResources, STAT_GROUPS, STAT_LABELS, StatKey, validateCharacter } from './model';
 
 import { createCharacterSlot, readActiveSlot, readCharacter, setActiveSlot } from './storage';
 import { hasPendingBrowserDraft, saveBrowserDraft, syncPendingBrowserDraft } from './browserSync';
 import { NotesPanel } from './NotesPanel';
 import { Campaign } from './Campaign';
 import { CharacterMenu } from './CharacterMenu';
+
+const statAverageFormat = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
 
 function loadCharacter(slot: number): { character: Character; warning: string | null } {
   try {
@@ -236,6 +238,9 @@ function CharacterSheet({ online, slot = 1, initialEditing = false, onSelectSlot
               <Portrait image={character.portrait} editing={editing}
                 onChange={(portrait) => setCharacter((current) => ({ ...current, portrait }))} />
               <EditableIdentity character={character} editing={editing} onChange={({ name, playerName }) => setCharacter((current) => ({ ...current, name, playerName }))} />
+              <output className="danger-level" aria-label="Nivel de peligrosidad" title="Nivel de peligrosidad">
+                <span>{Math.round(calculateDangerLevel(character))}</span>
+              </output>
             </div>
             {!online && <p className="browser-sync-note" role="status">
               {browserSyncStatus === 'sent' ? 'Ficha guardada en la campaña.' : browserSyncStatus === 'sending' ? 'Sincronizando ficha…' : 'La ficha se comparte con el administrador de la campaña al editarla.'}
@@ -255,9 +260,16 @@ function CharacterSheet({ online, slot = 1, initialEditing = false, onSelectSlot
         <div className="character-grid">
           <aside className="stats-column">
             <Panel title="Estadísticas" className="stats-panel">
-              {(Object.keys(STAT_GROUPS) as (keyof typeof STAT_GROUPS)[]).map((group) => (
-                <section className={`stat-group group-${group}`} key={group}>
-                  <h3>{group}</h3>
+              {(Object.keys(STAT_GROUPS) as (keyof typeof STAT_GROUPS)[]).map((group) => {
+                const average = calculateStatGroupAverage(character.stats, group);
+                return <section className={`stat-group group-${group}`} key={group}>
+                  <h3>
+                    {group}
+                    <strong className="stat-group-average" title="Promedio">
+                      <span className="sr-only">Promedio: </span>
+                      {average === null ? '—' : statAverageFormat.format(average)}
+                    </strong>
+                  </h3>
                   <div className="stat-list">
                     {STAT_GROUPS[group].map((key) => (
                       <div className="stat-row" key={key}>
@@ -266,8 +278,8 @@ function CharacterSheet({ online, slot = 1, initialEditing = false, onSelectSlot
                       </div>
                     ))}
                   </div>
-                </section>
-              ))}
+                </section>;
+              })}
             </Panel>
           </aside>
           <div className="traits-column">

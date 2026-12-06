@@ -1,5 +1,44 @@
 import { describe, expect, it } from 'vitest';
-import { calculateResourceMaxima, createEmptyCharacter, hasCharacterContent, reconcileResources, validateCharacter } from './model';
+import { calculateDangerLevel, calculateResourceMaxima, createEmptyCharacter, hasCharacterContent, reconcileResources, validateCharacter } from './model';
+
+describe('nivel de peligrosidad', () => {
+  it('pondera por igual las seis mejores estadísticas, los seis mejores rasgos juntos y el valor más alto', () => {
+    const character = createEmptyCharacter();
+    Object.assign(character.stats, { fuerza: 4, resistencia: 12, agilidad: 10, reflejos: 8, precision: 8, ingenio: 8, liderazgo: 8 });
+    character.powers = [
+      { id: 'p1', name: '', description: '', die: 4 },
+      { id: 'p2', name: '', description: '', die: 12 },
+      { id: 'p3', name: '', description: '', die: 6 },
+      { id: 'p4', name: '', description: '', die: 10 },
+    ];
+    character.competencies = [
+      { id: 'c1', name: '', description: '', die: 8 },
+      { id: 'c2', name: '', description: '', die: 12 },
+      { id: 'c3', name: '', description: '', die: 10 },
+    ];
+    character.values.justicia.die = 10;
+    character.values.deber.die = 8;
+    expect(calculateDangerLevel(character)).toBeCloseTo((9 + 58 / 6 + 10) / 3);
+    character.values.deber.die = 12;
+    expect(calculateDangerLevel(character)).toBeCloseTo((9 + 58 / 6 + 12) / 3);
+  });
+
+  it.each(['powers', 'competencies'] as const)('rellena con d4 cuando solo hay dados en %s', (key) => {
+    const character = createEmptyCharacter();
+    character.stats.fuerza = 8;
+    character.values.justicia.die = 10;
+    character[key] = [
+      { id: '1', name: '', description: '', die: 12 },
+      { id: '2', name: '', description: '', die: 8 },
+      { id: '3', name: '', description: '', die: null },
+    ];
+    expect(calculateDangerLevel(character)).toBe(8);
+  });
+
+  it('calcula el nivel de una ficha sin ningún dado cargado', () => {
+    expect(calculateDangerLevel(createEmptyCharacter())).toBe(4 / 3);
+  });
+});
 
 describe('fórmulas de recursos', () => {
   it('inicia con Vida 4/4 y conserva el máximo al cambiar dados', () => {
