@@ -9,6 +9,7 @@ import { Campaign } from './Campaign';
 import { CharacterMenu } from './CharacterMenu';
 
 const statAverageFormat = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
+const dangerLevelFormat = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 function loadCharacter(slot: number): { character: Character; warning: string | null } {
   try {
@@ -62,6 +63,7 @@ function CharacterSheet({ online, slot = 1, initialEditing = false, onSelectSlot
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'error'>(initial.warning ? 'error' : 'saved');
   const [browserSyncStatus, setBrowserSyncStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const maxima = useMemo(() => calculateResourceMaxima(character), [character]);
+  const dangerLevel = calculateDangerLevel(character);
   const onlineDirty = Boolean(online && !online.readOnly && character !== savedCharacter);
 
   useEffect(() => {
@@ -239,7 +241,8 @@ function CharacterSheet({ online, slot = 1, initialEditing = false, onSelectSlot
                 onChange={(portrait) => setCharacter((current) => ({ ...current, portrait }))} />
               <EditableIdentity character={character} editing={editing} onChange={({ name, playerName }) => setCharacter((current) => ({ ...current, name, playerName }))} />
               <output className="danger-level" aria-label="Nivel de peligrosidad" title="Nivel de peligrosidad">
-                <span>{Math.round(calculateDangerLevel(character))}</span>
+                <span className="danger-level-integer" aria-hidden="true">{Math.floor(dangerLevel)}</span>
+                <small className="danger-level-decimal">{dangerLevelFormat.format(dangerLevel)}</small>
               </output>
             </div>
             {!online && <p className="browser-sync-note" role="status">

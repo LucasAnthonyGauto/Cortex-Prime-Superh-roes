@@ -80,7 +80,8 @@ main { padding-top: 12px; }
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
-.danger-level > span { transform: translateY(-.075em); }
+.danger-level-integer { transform: translateY(-.16em); }
+.danger-level-decimal { position: absolute; inset-inline: 0; bottom: 10%; font-size: max(.5rem, .28em); font-weight: 650; text-align: center; }
 .is-editing .danger-level { top: -6px; width: 44px; font-size: 1.5rem; }
 .portrait-block { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0; }
 .portrait-frame { display: grid; place-items: center; width: 96px; height: 96px; overflow: hidden; border-radius: 8px; background: #11151b; color: var(--muted); border: 1px solid var(--border); }

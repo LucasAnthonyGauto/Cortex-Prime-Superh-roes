@@ -78,7 +78,7 @@ function highestSix(dice: AssignedDie[]): Die[] {
   return dice.filter((die): die is Die => die !== null).sort((a, b) => b - a).slice(0, 6);
 }
 
-export function calculateDangerLevel({ stats, powers, competencies, values }: Pick<Character, 'stats' | 'powers' | 'competencies' | 'values'>): number {
+export function calculateDangerLevel({ stats, powers, competencies }: Pick<Character, 'stats' | 'powers' | 'competencies'>): number {
   const bestStats = highestSix(Object.values(stats));
   const statAverage = bestStats.reduce((sum, die) => sum + die, 0) / (bestStats.length || 1);
 
@@ -86,8 +86,7 @@ export function calculateDangerLevel({ stats, powers, competencies, values }: Pi
   const missingTraits = 6 - bestTraits.length;
   const traitAverage = bestTraits.reduce((sum, die) => sum + die, missingTraits * 4) / 6;
 
-  const highestValue = Math.max(...Object.values(values).map(({ die }) => die ?? 0));
-  return (statAverage + traitAverage + highestValue) / 3;
+  return (statAverage + traitAverage) / 2;
 }
 
 export function calculateResourceMaxima({ stats, vidaMax }: Pick<Character, 'stats' | 'vidaMax'>): Record<ResourceKey, number | null> {
